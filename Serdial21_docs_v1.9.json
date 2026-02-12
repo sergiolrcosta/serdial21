@@ -1,0 +1,496 @@
+{
+  "name": "Serdial21_docs_IDEMPOTENTE_v1.2",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a8f05415-a7bc-436c-a5fa-12848e4f502a",
+      "name": "Ao clicar em Executar",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -880,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "operation": "getAll",
+        "databaseId": {
+          "__rl": true,
+          "value": "303074da-843d-800c-892d-e2a64aa162e2",
+          "mode": "list",
+          "cachedResultName": "Base de Clientes",
+          "cachedResultUrl": "https://www.notion.so/303074da843d800c892de2a64aa162e2"
+        },
+        "simplify": true,
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "2d0a9270-c02b-47c4-b414-d8beb6a3bf55",
+      "name": "Ler Clientes Notion",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2,
+      "position": [
+        -656,
+        -144
+      ],
+      "credentials": {
+        "notionApi": {
+          "id": "QqngwCcc2Nmrqg54",
+          "name": "Notion account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "66269fda-dc29-46f2-8147-1d41cebdd73f",
+      "name": "Loop Clientes",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 2,
+      "position": [
+        -448,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\n// Padroniza Nome e valida CNPJ antes de criar pastas no Drive\nconst dados = $json;\n\n// Mapeamento flexível de propriedades do Notion\nconst nomeRaw = \n  (dados.properties?.Nome?.title?.[0]?.plain_text) || \n  (dados.properties?.Name?.title?.[0]?.plain_text) ||\n  dados.name || dados.property_nome || dados.Nome || dados.nome || 'Sem Nome';\n\nconst cnpjRaw = \n  (dados.properties?.CNPJ?.rich_text?.[0]?.plain_text) ||\n  (dados.properties?.cnpj?.rich_text?.[0]?.plain_text) ||\n  dados.property_cnpj || dados.CNPJ || dados.cnpj || '';\n\nconst cnpjLimpo = String(cnpjRaw).replace(/\\D/g, '');\nconst nomeSemAcento = String(nomeRaw).normalize('NFD').replace(/[\\u0300-\\u036f]/g, '');\nconst nomeLimpo = nomeSemAcento.replace(/[^a-zA-Z0-9 ]/g, ' ').replace(/\\s+/g, ' ').trim();\n\n// Regra de Negócio: CNPJ + Nome\nconst nomePasta = cnpjLimpo.length === 14 ? `${cnpjLimpo} - ${nomeLimpo}` : nomeLimpo;\n\nreturn {\n  json: {\n    nome_pasta_cliente: nomePasta,\n    cnpj_limpo: cnpjLimpo,\n    nome_limpo: nomeLimpo\n  }\n};\n"
+      },
+      "id": "0aa8e4a8-5a98-4e32-b200-e10b880adef7",
+      "name": "Definir Nome Padrao",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        -208,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "list",
+        "useQueryString": true,
+        "queryString": "={{ \"name = '\" + $json.nome_pasta_cliente.replace(/'/g, \"\\\\'\") + \"' and mimeType = 'application/vnd.google-apps.folder' and '1zcLxAyR1PWXfCnFPaFG3g8vAIQXuMLKr' in parents and trashed = false\" }}",
+        "limit": 1,
+        "options": {
+          "fields": [
+            "id",
+            "name",
+            "webViewLink"
+          ]
+        }
+      },
+      "id": "8ecefaec-b680-47fc-944f-43580b1b8dd3",
+      "name": "Busca Pasta Cliente",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -144
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "Eq6ojZRPVsKeqAIF",
+          "name": "Google Drive account"
+        }
+      },
+      "onError": "continue"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.id }}",
+              "operation": "isEmpty"
+            }
+          ]
+        }
+      },
+      "id": "0f7f6ca1-ad44-41bb-a265-eca460be0880",
+      "name": "Cliente Existe?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        224,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "folder",
+        "name": "={{ $node[\"Definir Nome Padrao\"].json.nome_pasta_cliente }}",
+        "options": {
+          "parents": [
+            "1zcLxAyR1PWXfCnFPaFG3g8vAIQXuMLKr"
+          ]
+        }
+      },
+      "id": "3af8c362-1275-48d0-8509-06a9b1689d19",
+      "name": "Criar Pasta Cliente",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 2,
+      "position": [
+        480,
+        -256
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "Eq6ojZRPVsKeqAIF",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "\n// v1.9 - Técnica de Isolamento de Contexto\nconst subpastas = ['00_INBOX', '01_FISCAL', '02_PESSOAL', '03_CONTABIL', '04_SOCIETARIO', '99_DIVERSOS'];\n\n// Pegamos o ID do cliente processado NESTA volta do loop.\n// Usamos a referência direta ao nó de Busca ou Criação que acabou de rodar.\nlet folderId = \"\";\n\ntry {\n    // Tentamos pegar o ID do nó que tiver dados no momento (Busca ou Criação)\n    // O n8n mantém o estado do nó que foi executado por último no caminho\n    const busca = $node[\"Busca Pasta Cliente\"].json;\n    const criacao = $node[\"Criar Pasta Cliente\"].json;\n    \n    folderId = (busca && busca.id) ? busca.id : (criacao ? criacao.id : \"\");\n} catch (e) {}\n\nif (!folderId) {\n    throw new Error(\"Não foi possível localizar o ID da pasta do cliente para este ciclo.\");\n}\n\nreturn subpastas.map(nome => ({\n    json: {\n        nome_subpasta: nome,\n        id_pai_cliente: folderId\n    }\n}));\n"
+      },
+      "id": "ae5e9af5-4ee6-40cc-ae4b-0440143514e2",
+      "name": "Lista Subpastas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        928,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "folder",
+        "name": "={{ $node[\"Loop Subpastas\"].json.nome_subpasta }}",
+        "options": {
+          "parents": [
+            "={{ $node[\"Loop Subpastas\"].json.id_pai_cliente }}"
+          ]
+        }
+      },
+      "id": "25f60a01-a676-455c-921e-bfbc0a9ab62b",
+      "name": "Criar Subpasta",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        -248
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "Eq6ojZRPVsKeqAIF",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "bab8e9c4-5500-4b4e-8895-db1a68a1387e",
+      "name": "Loop Subpastas",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "list",
+        "useQueryString": true,
+        "queryString": "={{ \"name = '\" + $json.nome_subpasta.replace(/'/g, \"\\\\'\") + \"' and mimeType = 'application/vnd.google-apps.folder' and '\" + $json.id_pai_cliente + \"' in parents and trashed = false\" }}",
+        "limit": 1,
+        "options": {
+          "fields": [
+            "id",
+            "name",
+            "webViewLink"
+          ]
+        }
+      },
+      "id": "21d1bbca-0c45-4833-9fff-ef115c2ab7ff",
+      "name": "Busca Subpasta",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        -144
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "Eq6ojZRPVsKeqAIF",
+          "name": "Google Drive account"
+        }
+      },
+      "onError": "continue"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.id }}",
+              "operation": "isEmpty"
+            }
+          ]
+        }
+      },
+      "id": "f01ae520-52f0-415c-a114-ce0186a80db7",
+      "name": "Subpasta Existe?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        -144
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "395e422a-7376-4be9-81eb-22b7f405b54e",
+      "name": "Subpasta OK",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: { loop_next: true } }];"
+      },
+      "id": "a1b790cf-70c8-42ec-bccc-3be7f899cb1f",
+      "name": "Sinal Próximo Cliente",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        60
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return { json: { continue: true } };"
+      },
+      "id": "84524031-ff24-4087-8ebb-9120eab079ac",
+      "name": "Continue Loop Subpastas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [
+        1960,
+        -144
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Ao clicar em Executar": {
+      "main": [
+        [
+          {
+            "node": "Ler Clientes Notion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler Clientes Notion": {
+      "main": [
+        [
+          {
+            "node": "Loop Clientes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Clientes": {
+      "main": [
+        [
+          {
+            "node": "Definir Nome Padrao",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Definir Nome Padrao": {
+      "main": [
+        [
+          {
+            "node": "Busca Pasta Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Busca Pasta Cliente": {
+      "main": [
+        [
+          {
+            "node": "Cliente Existe?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cliente Existe?": {
+      "main": [
+        [
+          {
+            "node": "Criar Pasta Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lista Subpastas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Criar Pasta Cliente": {
+      "main": [
+        [
+          {
+            "node": "Lista Subpastas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lista Subpastas": {
+      "main": [
+        [
+          {
+            "node": "Loop Subpastas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Criar Subpasta": {
+      "main": [
+        [
+          {
+            "node": "Continue Loop Subpastas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Subpastas": {
+      "main": [
+        [
+          {
+            "node": "Busca Subpasta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sinal Próximo Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Busca Subpasta": {
+      "main": [
+        [
+          {
+            "node": "Subpasta Existe?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Subpasta Existe?": {
+      "main": [
+        [
+          {
+            "node": "Criar Subpasta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Subpasta OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Subpasta OK": {
+      "main": [
+        [
+          {
+            "node": "Continue Loop Subpastas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sinal Próximo Cliente": {
+      "main": [
+        [
+          {
+            "node": "Loop Clientes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Continue Loop Subpastas": {
+      "main": [
+        [
+          {
+            "node": "Loop Subpastas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "df31879e-8235-46e8-a943-07454931d5d5",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "09f67c6ad885284941575233f307d4ff003398dd6cce7ae1b2a6e52f5b12474b",
+    "versionId": "df31879e-8235-46e8-a943-07454931d5d5"
+  },
+  "id": "xd_TRsXSR-clmOvPp217h",
+  "tags": []
+}
